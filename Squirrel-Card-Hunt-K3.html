@@ -1,0 +1,620 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>松鼠找注音 - 大班</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@500;700;900&display=swap');
+
+        body {
+            font-family: 'Noto Sans TC', sans-serif;
+            background-color: #f0fdf4;
+            overflow-x: hidden;
+        }
+
+        /* ── 松鼠卡片容器 ── */
+        .squirrel-wrap {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            cursor: pointer;
+            transition: transform 0.2s;
+            position: relative;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+        .squirrel-wrap:hover { transform: translateY(-6px) scale(1.04); }
+
+        /* ── 浮動動畫 ── */
+        @keyframes float {
+            0%,100% { transform: translateY(0); }
+            50%      { transform: translateY(-10px); }
+        }
+        .float-1 { animation: float 3.0s ease-in-out infinite; }
+        .float-2 { animation: float 3.0s ease-in-out infinite; animation-delay: 0.4s; }
+        .float-3 { animation: float 3.0s ease-in-out infinite; animation-delay: 0.8s; }
+        .squirrel-wrap.correct { animation: correctpop 0.5s cubic-bezier(.34,1.56,.64,1) forwards !important; }
+        .squirrel-wrap.wrong   { animation: wrongshake 0.44s ease-in-out forwards !important; }
+        .squirrel-wrap.dim     { opacity: 0.3; pointer-events: none; animation: none !important; }
+
+        @keyframes correctpop {
+            0%  { transform: scale(1) rotate(0); }
+            40% { transform: scale(1.2) rotate(-4deg); }
+            70% { transform: scale(1.12) rotate(3deg); }
+            100%{ transform: scale(1.08) rotate(0); }
+        }
+        @keyframes wrongshake {
+            0%,100%{ transform: translateX(0); }
+            20%    { transform: translateX(-10px) rotate(-4deg); }
+            40%    { transform: translateX(10px) rotate(4deg); }
+            60%    { transform: translateX(-7px) rotate(-2deg); }
+            80%    { transform: translateX(7px) rotate(2deg); }
+        }
+
+        /* ── 直式注音字卡 ── */
+        .zhuyin-card {
+            background: white;
+            border: 3px solid #e5e7eb;
+            border-radius: 10px;
+            box-shadow: 0 4px 0 #d0cfc7;
+            padding: 18px 12px 10px 12px;
+            display: flex;
+            flex-direction: row;
+            justify-content: center;
+            align-items: center; /* 各欄垂直置中 */
+            min-height: 90px;
+            gap: 8px;
+        }
+        /* 每個字（每個詞的一個音節）一欄 */
+        .zy-char {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            position: relative;
+        }
+        /* 每個注音符號 + 聲調一組 */
+        .zy-syllable {
+            display: flex;
+            flex-direction: row;
+            align-items: flex-start;
+            position: relative;
+            line-height: 1;
+            margin: 0;
+        }
+        /* 注音本體 */
+        .zy-body {
+            font-family: 'Noto Sans TC', 'MingLiU', serif;
+            font-size: 20px;
+            font-weight: 900;
+            color: #1f2937;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            line-height: 1.2;
+        }
+        /* 聲調符號：右側，字體加大 */
+        .zy-tone {
+            font-family: 'Noto Sans TC', serif;
+            font-size: 15px;
+            font-weight: 900;
+            color: #1f2937;
+            align-self: flex-end;
+            margin-bottom: 1px;
+            margin-left: 1px;
+            line-height: 1;
+        }
+
+        /* ── 松鼠 SVG ── */
+        .squirrel-svg { width: 110px; margin-bottom: -6px; }
+
+        /* ── 其他動畫 ── */
+        @keyframes pop {
+            0%  { transform: scale(1); }
+            50% { transform: scale(1.2); }
+            100%{ transform: scale(1); }
+        }
+        .pop-animation { animation: pop 0.3s ease-in-out; }
+
+        @keyframes emoji-pulse {
+            0%,100% { transform: scale(1); }
+            50%     { transform: scale(1.07); }
+        }
+        .emoji-pulse { animation: emoji-pulse 2.5s ease-in-out infinite; }
+
+        .confetti-piece { position: absolute; width: 10px; height: 10px; top: 0; opacity: 0; }
+        @keyframes confetti-fall {
+            0%  { top:-10%; opacity:1; transform:rotate(0deg); }
+            100%{ top:100%; opacity:0; transform:rotate(720deg); }
+        }
+        .run-confetti { animation: confetti-fall 3s linear forwards; }
+
+        @keyframes bump {
+            0%  { transform: scale(1); }
+            50% { transform: scale(1.6); }
+            100%{ transform: scale(1); }
+        }
+        .bump { animation: bump 0.3s ease-out; }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col items-center justify-between p-4 relative">
+
+    <div id="confetti-container" class="fixed inset-0 pointer-events-none z-50 overflow-hidden hidden"></div>
+
+    <!-- Header -->
+    <header class="w-full max-w-5xl flex flex-col md:flex-row justify-between items-center py-4 gap-4">
+        <div class="text-green-700 font-bold text-xl md:text-2xl flex items-center gap-2">
+            <span style="display:inline-block;transform:scaleX(-1);">🐿️</span> 松鼠找注音
+        </div>
+
+        <div class="flex gap-3 flex-wrap justify-center items-center">
+            <div class="bg-white px-5 py-2 rounded-full shadow-md border-2 border-green-100 flex items-center gap-3">
+                <span class="text-2xl">⭐</span>
+                <span class="text-2xl font-black text-green-500" id="correct-val">0</span>
+                <span class="text-gray-300 text-xl">｜</span>
+                <span class="text-2xl">💦</span>
+                <span class="text-2xl font-black text-red-400" id="wrong-val">0</span>
+            </div>
+            <button onclick="resetGame()"
+                class="bg-yellow-400 hover:bg-yellow-500 text-white px-4 py-2 rounded-full font-bold shadow-md transition">
+                🔄 重新開始
+            </button>
+        </div>
+    </header>
+
+    <!-- Main -->
+    <main class="flex-1 w-full max-w-5xl flex flex-col items-center justify-center gap-8">
+
+        <!-- 題目 -->
+        <div class="text-center w-full relative">
+            <div class="inline-block bg-white rounded-3xl px-12 py-6 shadow-xl border-b-8 border-green-200 relative z-10">
+                <p class="text-gray-500 text-lg mb-3">這個圖案的注音是哪一個？</p>
+                <div id="question-emoji" class="text-9xl md:text-[9rem] leading-none select-none emoji-pulse">
+                    🎯
+                </div>
+                <button onclick="speakCurrentWord()"
+                    class="absolute -right-4 -top-4 bg-blue-400 hover:bg-blue-500 text-white p-3 rounded-full shadow-lg transition transform hover:scale-110">
+                    🔊
+                </button>
+            </div>
+            <div id="feedback-msg" class="hidden absolute top-full left-0 right-0 mt-4 text-center">
+                <span class="bg-green-500 text-white text-2xl font-bold px-6 py-2 rounded-full shadow-lg animate-bounce">
+                    🎉 答對了！好棒！
+                </span>
+            </div>
+        </div>
+
+        <!-- 松鼠列 -->
+        <div id="options-container" class="w-full flex justify-center gap-8 md:gap-16 items-end min-h-[280px]">
+        </div>
+    </main>
+
+    <!-- Footer -->
+    <footer class="w-full max-w-5xl py-6 flex justify-center pb-8">
+        <button id="next-btn" onclick="nextLevel()"
+            class="hidden bg-green-500 hover:bg-green-600 text-white text-2xl font-bold px-12 py-4 rounded-full shadow-lg border-b-4 border-green-700 transform active:scale-95 transition">
+            下一題 ➡️
+        </button>
+    </footer>
+
+    <script>
+        const vocabList = [
+            // 蔬果 20個
+            { word:"蘋果",   emoji:"🍎", zhuyin:"ㄆㄧㄥˊ ㄍㄨㄛˇ" },
+            { word:"香蕉",   emoji:"🍌", zhuyin:"ㄒㄧㄤ ㄐㄧㄠ" },
+            { word:"西瓜",   emoji:"🍉", zhuyin:"ㄒㄧ ㄍㄨㄚ" },
+            { word:"葡萄",   emoji:"🍇", zhuyin:"ㄆㄨˊ ㄊㄠˊ" },
+            { word:"草莓",   emoji:"🍓", zhuyin:"ㄘㄠˇ ㄇㄟˊ" },
+            { word:"橘子",   emoji:"🍊", zhuyin:"ㄐㄩˊ ㄗ˙" },
+            { word:"鳳梨",   emoji:"🍍", zhuyin:"ㄈㄥˋ ㄌㄧˊ" },
+            { word:"桃子",   emoji:"🍑", zhuyin:"ㄊㄠˊ ㄗ˙" },
+            { word:"紅蘿蔔", emoji:"🥕", zhuyin:"ㄏㄨㄥˊ ㄌㄨㄛˊ ㄅㄛ" },
+            { word:"玉米",   emoji:"🌽", zhuyin:"ㄩˋ ㄇㄧˇ" },
+            { word:"花椰菜", emoji:"🥦", zhuyin:"ㄏㄨㄚ ㄧㄝˊ ㄘㄞˋ" },
+            { word:"茄子",   emoji:"🍆", zhuyin:"ㄑㄧㄝˊ ㄗ˙" },
+            { word:"芒果",   emoji:"🥭", zhuyin:"ㄇㄤˊ ㄍㄨㄛˇ" },
+
+            { word:"奇異果", emoji:"🥝", zhuyin:"ㄑㄧˊ ㄧˋ ㄍㄨㄛˇ" },
+
+
+
+            { word:"番茄",   emoji:"🍅", zhuyin:"ㄈㄢ ㄑㄧㄝˊ" },
+            { word:"地瓜",   emoji:"🍠", zhuyin:"ㄉㄧˋ ㄍㄨㄚ" },
+
+            // 動物 20個
+            { word:"貓咪",   emoji:"🐱", zhuyin:"ㄇㄠ ㄇㄧ" },
+            { word:"狗狗",   emoji:"🐶", zhuyin:"ㄍㄡˇ ㄍㄡ˙" },
+            { word:"老虎",   emoji:"🐯", zhuyin:"ㄌㄠˇ ㄏㄨˇ" },
+            { word:"獅子",   emoji:"🦁", zhuyin:"ㄕ ㄗ˙" },
+            { word:"小豬",   emoji:"🐷", zhuyin:"ㄒㄧㄠˇ ㄓㄨ" },
+            { word:"兔子",   emoji:"🐰", zhuyin:"ㄊㄨˋ ㄗ˙" },
+            { word:"猴子",   emoji:"🐵", zhuyin:"ㄏㄡˊ ㄗ˙" },
+            { word:"大象",   emoji:"🐘", zhuyin:"ㄉㄚˋ ㄒㄧㄤˋ" },
+            { word:"長頸鹿", emoji:"🦒", zhuyin:"ㄔㄤˊ ㄐㄧㄥˇ ㄌㄨˋ" },
+            { word:"熊貓",   emoji:"🐼", zhuyin:"ㄒㄩㄥˊ ㄇㄠ" },
+            { word:"企鵝",   emoji:"🐧", zhuyin:"ㄑㄧˋ ㄜˊ" },
+            { word:"烏龜",   emoji:"🐢", zhuyin:"ㄨ ㄍㄨㄟ" },
+            { word:"鱷魚",   emoji:"🐊", zhuyin:"ㄜˋ ㄩˊ" },
+            { word:"蝴蝶",   emoji:"🦋", zhuyin:"ㄏㄨˊ ㄉㄧㄝˊ" },
+            { word:"螃蟹",   emoji:"🦀", zhuyin:"ㄆㄤˊ ㄒㄧㄝˋ" },
+            { word:"金魚",   emoji:"🐠", zhuyin:"ㄐㄧㄣ ㄩˊ" },
+            { word:"鸚鵡",   emoji:"🦜", zhuyin:"ㄧㄥ ㄨˇ" },
+            { word:"羊",     emoji:"🐑", zhuyin:"ㄧㄤˊ" },
+            { word:"牛",     emoji:"🐄", zhuyin:"ㄋㄧㄡˊ" },
+            { word:"馬",     emoji:"🐴", zhuyin:"ㄇㄚˇ" },
+
+            // 交通 15個
+            { word:"汽車",   emoji:"🚗", zhuyin:"ㄑㄧˋ ㄔㄜ" },
+            { word:"飛機",   emoji:"✈️", zhuyin:"ㄈㄟ ㄐㄧ" },
+            { word:"火車",   emoji:"🚂", zhuyin:"ㄏㄨㄛˇ ㄔㄜ" },
+            { word:"船",     emoji:"🚢", zhuyin:"ㄔㄨㄢˊ" },
+            { word:"腳踏車", emoji:"🚲", zhuyin:"ㄐㄧㄠˇ ㄊㄚˋ ㄔㄜ" },
+            { word:"警車",   emoji:"🚓", zhuyin:"ㄐㄧㄥˇ ㄔㄜ" },
+            { word:"消防車", emoji:"🚒", zhuyin:"ㄒㄧㄠ ㄈㄤˊ ㄔㄜ" },
+            { word:"救護車", emoji:"🚑", zhuyin:"ㄐㄧㄡˋ ㄏㄨˋ ㄔㄜ" },
+            { word:"公車",   emoji:"🚌", zhuyin:"ㄍㄨㄥ ㄔㄜ" },
+            { word:"摩托車", emoji:"🏍️", zhuyin:"ㄇㄛˊ ㄊㄨㄛ ㄔㄜ" },
+            { word:"直升機", emoji:"🚁", zhuyin:"ㄓˊ ㄕㄥ ㄐㄧ" },
+            { word:"潛水艇", emoji:"🚤", zhuyin:"ㄑㄧㄢˊ ㄕㄨㄟˇ ㄊㄧㄥˇ" },
+            { word:"卡車",   emoji:"🚛", zhuyin:"ㄎㄚˇ ㄔㄜ" },
+            { word:"捷運",   emoji:"🚇", zhuyin:"ㄐㄧㄝˊ ㄩㄣˋ" },
+            { word:"計程車", emoji:"🚕", zhuyin:"ㄐㄧˋ ㄔㄥˊ ㄔㄜ" },
+
+            // 食物 45個
+            { word:"漢堡",     emoji:"🍔", zhuyin:"ㄏㄢˋ ㄅㄠˇ" },
+            { word:"薯條",     emoji:"🍟", zhuyin:"ㄕㄨˇ ㄊㄧㄠˊ" },
+            { word:"冰淇淋",   emoji:"🍦", zhuyin:"ㄅㄧㄥ ㄑㄧˊ ㄌㄧㄣˊ" },
+            { word:"蛋糕",     emoji:"🍰", zhuyin:"ㄉㄢˋ ㄍㄠ" },
+            { word:"吐司",     emoji:"🍞", zhuyin:"ㄊㄨˇ ㄙ" },
+            { word:"餅乾",     emoji:"🍪", zhuyin:"ㄅㄧㄥˇ ㄍㄢ" },
+            { word:"果凍",     emoji:"🍮", zhuyin:"ㄍㄨㄛˇ ㄉㄨㄥˋ" },
+
+
+            { word:"牛奶",     emoji:"🥛", zhuyin:"ㄋㄧㄡˊ ㄋㄞˇ" },
+
+            { word:"拉麵",     emoji:"🍜", zhuyin:"ㄌㄚ ㄇㄧㄢˋ" },
+            { word:"義大利麵", emoji:"🍝", zhuyin:"ㄧˋ ㄉㄚˋ ㄌㄧˋ ㄇㄧㄢˋ" },
+            { word:"炒飯",     emoji:"🍚", zhuyin:"ㄔㄠˇ ㄈㄢˋ" },
+            { word:"壽司",     emoji:"🍣", zhuyin:"ㄕㄡˋ ㄙ" },
+            { word:"飯糰",     emoji:"🍙", zhuyin:"ㄈㄢˋ ㄊㄨㄢˊ" },
+
+
+            { word:"牛角麵包", emoji:"🥐", zhuyin:"ㄋㄧㄡˊ ㄐㄧㄠˇ ㄇㄧㄢˋ ㄅㄠ" },
+            { word:"沙拉",     emoji:"🥙", zhuyin:"ㄕㄚ ㄌㄚ" },
+            { word:"湯圓",     emoji:"🍡", zhuyin:"ㄊㄤ ㄩㄢˊ" },
+
+            { word:"披薩",     emoji:"🍕", zhuyin:"ㄆㄧ ㄙㄚ" },
+            { word:"熱狗",     emoji:"🌭", zhuyin:"ㄖㄜˋ ㄍㄡˇ" },
+            { word:"三明治",   emoji:"🥪", zhuyin:"ㄙㄢ ㄇㄧㄥˊ ㄓˋ" },
+            { word:"炸雞",     emoji:"🍗", zhuyin:"ㄓㄚˊ ㄐㄧ" },
+            { word:"雞蛋",     emoji:"🍳", zhuyin:"ㄐㄧ ㄉㄢˋ" },
+            { word:"豆腐",     emoji:"🧈", zhuyin:"ㄉㄡˋ ㄈㄨˇ" },
+            { word:"烤肉",     emoji:"🍖", zhuyin:"ㄎㄠˇ ㄖㄡˋ" },
+            { word:"火鍋",     emoji:"🍲", zhuyin:"ㄏㄨㄛˇ ㄍㄨㄛ" },
+            { word:"糖果",     emoji:"🍬", zhuyin:"ㄊㄤˊ ㄍㄨㄛˇ" },
+            { word:"巧克力",   emoji:"🍫", zhuyin:"ㄑㄧㄠˇ ㄎㄜˋ ㄌㄧˋ" },
+            { word:"棒棒糖",   emoji:"🍭", zhuyin:"ㄅㄤˋ ㄅㄤˋ ㄊㄤˊ" },
+            { word:"馬鈴薯",   emoji:"🥔", zhuyin:"ㄇㄚˇ ㄌㄧㄥˊ ㄕㄨˇ" },
+            { word:"爆米花",   emoji:"🍿", zhuyin:"ㄅㄠˋ ㄇㄧˇ ㄏㄨㄚ" },
+            { word:"仙貝",     emoji:"🍘", zhuyin:"ㄒㄧㄢ ㄅㄟˋ" },
+            { word:"月餅",     emoji:"🥮", zhuyin:"ㄩㄝˋ ㄅㄧㄥˇ" },
+            { word:"鬆餅",     emoji:"🥞", zhuyin:"ㄙㄨㄥ ㄅㄧㄥˇ" },
+            { word:"甜甜圈",   emoji:"🍩", zhuyin:"ㄊㄧㄢˊ ㄊㄧㄢˊ ㄑㄩㄢ" },
+            { word:"冰塊",     emoji:"🧊", zhuyin:"ㄅㄧㄥ ㄎㄨㄞˋ" },
+            { word:"蛋塔",     emoji:"🥧", zhuyin:"ㄉㄢˋ ㄊㄚˇ" },
+
+            // 生活用品 10個
+            { word:"書包",   emoji:"🎒", zhuyin:"ㄕㄨ ㄅㄠ" },
+            { word:"鉛筆",   emoji:"✏️", zhuyin:"ㄑㄧㄢ ㄅㄧˇ" },
+            { word:"剪刀",   emoji:"✂️", zhuyin:"ㄐㄧㄢˇ ㄉㄠ" },
+
+            { word:"掃把",   emoji:"🧹", zhuyin:"ㄙㄠˋ ㄅㄚˇ" },
+            { word:"尺",     emoji:"📏", zhuyin:"ㄔˇ" },
+            { word:"蠟筆",   emoji:"🖍️", zhuyin:"ㄌㄚˋ ㄅㄧˇ" },
+
+            { word:"便當盒", emoji:"🍱", zhuyin:"ㄅㄧㄢˋ ㄉㄤ ㄏㄜˊ" },
+            { word:"帽子",   emoji:"🧢", zhuyin:"ㄇㄠˋ ㄗ˙" },
+        ];
+
+        let currentTarget = null;
+        let canClick = true;
+        let score = 0;
+        let correctCount = 0;
+        let wrongCount = 0;
+
+        function addCorrect() {
+            correctCount++;
+            const el = document.getElementById('correct-val');
+            el.textContent = correctCount;
+            el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump');
+        }
+        function addWrong() {
+            wrongCount++;
+            const el = document.getElementById('wrong-val');
+            el.textContent = wrongCount;
+            el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump');
+        }
+
+        // ── 松鼠 SVG（只畫身體，字卡用 HTML）──────────
+        function squirrelBodySVG(color, dark) {
+            return `<svg viewBox="0 0 110 160" xmlns="http://www.w3.org/2000/svg" class="squirrel-svg">
+                <!-- 尾巴 -->
+                <path d="M78,100 Q100,85 102,55 Q104,20 76,5 Q50,-8 54,42 Q56,58 66,65"
+                      fill="${color}" stroke="${dark}" stroke-width="2.5" stroke-linecap="round"/>
+                <!-- 身體 -->
+                <ellipse cx="55" cy="122" rx="28" ry="30" fill="${color}" stroke="${dark}" stroke-width="1.5"/>
+                <ellipse cx="55" cy="122" rx="16" ry="20" fill="#fcd34d"/>
+                <!-- 腳 -->
+                <ellipse cx="41" cy="153" rx="7" ry="5" fill="${color}" stroke="${dark}" stroke-width="1.2"/>
+                <ellipse cx="69" cy="153" rx="7" ry="5" fill="${color}" stroke="${dark}" stroke-width="1.2"/>
+                <!-- 頭 -->
+                <ellipse cx="55" cy="78" rx="23" ry="21" fill="${color}" stroke="${dark}" stroke-width="1.5"/>
+                <!-- 耳朵 -->
+                <path d="M37,68 Q31,48 46,60" fill="${color}" stroke="${dark}" stroke-width="1.5"/>
+                <ellipse cx="39" cy="57" rx="3" ry="6" fill="#fcd34d" transform="rotate(-20 39 57)"/>
+                <path d="M73,68 Q79,48 64,60" fill="${color}" stroke="${dark}" stroke-width="1.5"/>
+                <ellipse cx="71" cy="57" rx="3" ry="6" fill="#fcd34d" transform="rotate(20 71 57)"/>
+                <!-- 眼睛 -->
+                <circle cx="47" cy="75" r="3.5" fill="#1f2937"/>
+                <circle cx="63" cy="75" r="3.5" fill="#1f2937"/>
+                <circle cx="48" cy="74" r="1.3" fill="white"/>
+                <circle cx="64" cy="74" r="1.3" fill="white"/>
+                <!-- 鼻子 & 微笑 -->
+                <circle cx="55" cy="83" r="2" fill="#1f2937"/>
+                <path d="M49,88 Q55,94 61,88" stroke="#1f2937" stroke-width="1.5" fill="none" stroke-linecap="round"/>
+                <!-- 臉頰 -->
+                <ellipse cx="42" cy="84" rx="4" ry="3" fill="#fca5a5" opacity="0.5"/>
+                <ellipse cx="68" cy="84" rx="4" ry="3" fill="#fca5a5" opacity="0.5"/>
+                <!-- 手臂（往下伸，抱字卡）-->
+                <path d="M33,105 Q24,112 28,125" stroke="${color}" stroke-width="6" stroke-linecap="round" fill="none"/>
+                <path d="M77,105 Q86,112 82,125" stroke="${color}" stroke-width="6" stroke-linecap="round" fill="none"/>
+                <!-- 爪子 -->
+                <circle cx="28" cy="126" r="5" fill="${color}" stroke="${dark}" stroke-width="1"/>
+                <circle cx="82" cy="126" r="5" fill="${color}" stroke="${dark}" stroke-width="1"/>
+            </svg>`;
+        }
+
+        // ── 拆解注音：把每個音節的聲調分離 ──────────
+        // 輸入: "ㄆㄧㄥˊ ㄍㄨㄛˇ"  → 每個字一個音節物件 [{body:"ㄆㄧㄥ", tone:"ˊ"}, {body:"ㄍㄨㄛ", tone:"ˇ"}]
+        const TONES = ['ˊ','ˇ','ˋ','˙'];
+        function parseSyllables(zhuyin) {
+            return zhuyin.split(' ').map(syl => {
+                let tone = '';
+                for (const t of TONES) {
+                    if (syl.endsWith(t)) { tone = t; syl = syl.slice(0,-1); break; }
+                }
+                return { body: syl, tone };
+            });
+        }
+
+        // ── 建立直式注音字卡 HTML ──────────────────────
+        function buildZhuyinCard(zhuyin) {
+            const syllables = parseSyllables(zhuyin);
+            const card = document.createElement('div');
+            card.className = 'zhuyin-card';
+
+            syllables.forEach(({ body, tone }) => {
+                // 每個字一欄：相對定位，方便聲調絕對定位
+                const charCol = document.createElement('div');
+                charCol.style.cssText = `
+                    display: flex;
+                    flex-direction: column;
+                    align-items: center;
+                    justify-content: center;
+                    position: relative;
+                    min-width: 28px;
+                    min-height: 70px;
+                    padding: 0 4px;
+                `;
+
+                // 每個注音符號獨立一行
+                const bodyChars = [...body];
+                bodyChars.forEach(ch => {
+                    const row = document.createElement('div');
+                    row.style.cssText = `
+                        font-family: 'Noto Sans TC','MingLiU',serif;
+                        font-size: 21px;
+                        font-weight: 900;
+                        color: #1f2937;
+                        line-height: 1.25;
+                        text-align: center;
+                    `;
+                    row.textContent = ch;
+                    charCol.appendChild(row);
+                });
+
+                // 聲調：一般聲調在右側垂直置中，輕聲˙在正上方置中
+                if (tone) {
+                    const toneEl = document.createElement('div');
+                    if (tone === '˙') {
+                        const topVal = bodyChars.length === 1 ? '2px' : '-8px';
+                        toneEl.style.cssText = `
+                            position: absolute;
+                            left: 50%;
+                            top: ${topVal};
+                            transform: translateX(-50%);
+                            font-family: 'Noto Sans TC',serif;
+                            font-size: 16px;
+                            font-weight: 900;
+                            color: #1f2937;
+                            line-height: 1;
+                        `;
+                    } else {
+                        toneEl.style.cssText = `
+                            position: absolute;
+                            right: -10px;
+                            top: 50%;
+                            transform: translateY(-50%);
+                            font-family: 'Noto Sans TC',serif;
+                            font-size: 16px;
+                            font-weight: 900;
+                            color: #1f2937;
+                            line-height: 1;
+                        `;
+                    }
+                    toneEl.textContent = tone;
+                    charCol.appendChild(toneEl);
+                }
+
+                card.appendChild(charCol);
+            });
+
+            return card;
+        }
+
+        // ── 建立松鼠+字卡組合 DOM ──────────────────────
+        function buildSquirrelCard(opt, index, floatClass) {
+            const colors = ['#d97706','#b45309','#92400e'];
+            const darks  = ['#78350f','#6b2d0e','#5a2007'];
+            const c = colors[index % 3];
+            const d = darks[index % 3];
+
+            const wrap = document.createElement('div');
+            wrap.className = `squirrel-wrap ${floatClass}`;
+            wrap.setAttribute('aria-label', opt.word);
+
+            const svgDiv = document.createElement('div');
+            svgDiv.innerHTML = squirrelBodySVG(c, d);
+
+            const card = buildZhuyinCard(opt.zhuyin);
+
+            wrap.appendChild(svgDiv);
+            wrap.appendChild(card);
+            return wrap;
+        }
+
+        // ── 遊戲邏輯 ──────────────────────────────────
+        function init() { nextLevel(); }
+
+        function getRandomItems(array, count, excludeItem) {
+            let s = array.slice(0);
+            if (excludeItem) s = s.filter(i => i.word !== excludeItem.word);
+            for (let i=s.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[s[i],s[j]]=[s[j],s[i]];}
+            return s.slice(0, count);
+        }
+
+        function shuffleArray(arr) {
+            for(let i=arr.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[arr[i],arr[j]]=[arr[j],arr[i]];}
+            return arr;
+        }
+
+        function nextLevel() {
+            document.getElementById('feedback-msg').classList.add('hidden');
+            document.getElementById('next-btn').classList.add('hidden');
+            document.getElementById('options-container').innerHTML = '';
+            canClick = true;
+
+            currentTarget = vocabList[Math.floor(Math.random() * vocabList.length)];
+            const distractors = getRandomItems(vocabList, 2, currentTarget);
+            const options = shuffleArray([currentTarget, ...distractors]);
+
+            // 題目 emoji
+            const qEmoji = document.getElementById('question-emoji');
+            qEmoji.classList.remove('pop-animation');
+            void qEmoji.offsetWidth;
+            qEmoji.textContent = currentTarget.emoji;
+            qEmoji.classList.add('pop-animation');
+
+            // 松鼠
+            const floats = ['float-1','float-2','float-3'];
+            const container = document.getElementById('options-container');
+            options.forEach((opt, i) => {
+                const el = buildSquirrelCard(opt, i, floats[i]);
+                el.onclick = () => handleGuess(opt, el);
+                container.appendChild(el);
+            });
+
+            setTimeout(() => speakCurrentWord(), 500);
+        }
+
+        function handleGuess(selectedOption, element) {
+            if (!canClick) return;
+            if (selectedOption.word === currentTarget.word) {
+                canClick = false;
+                playSuccessSound();
+                createConfetti();
+                addCorrect();
+                document.getElementById('feedback-msg').classList.remove('hidden');
+                document.getElementById('next-btn').classList.remove('hidden');
+                element.classList.add('correct');
+                for (let sib of element.parentNode.children) {
+                    if (sib !== element) sib.classList.add('dim');
+                }
+                speakText("答對了！你真棒！");
+            } else {
+                addWrong();
+                element.classList.add('wrong');
+                setTimeout(() => element.classList.remove('wrong'), 450);
+                speakText("再試試看喔");
+            }
+        }
+
+        // ── 語音 ──────────────────────────────────────
+        function speakCurrentWord() { speakText("這個圖案的注音是哪一個？"); }
+
+        function speakText(text) {
+            if ('speechSynthesis' in window) {
+                window.speechSynthesis.cancel();
+                const u = new SpeechSynthesisUtterance(text);
+                u.lang = 'zh-TW'; u.rate = 0.9; u.pitch = 1.1;
+                window.speechSynthesis.speak(u);
+            }
+        }
+
+        // ── 音效 ──────────────────────────────────────
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        const audioCtx = new AudioCtx();
+
+        function playSuccessSound() {
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+            const osc = audioCtx.createOscillator(), g = audioCtx.createGain();
+            osc.connect(g); g.connect(audioCtx.destination);
+            osc.type = 'sine';
+            [523.25, 659.25, 783.99, 1046.5].forEach((f,i) =>
+                osc.frequency.setValueAtTime(f, audioCtx.currentTime + i*0.1));
+            g.gain.setValueAtTime(0.1, audioCtx.currentTime);
+            g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.5);
+            osc.start(); osc.stop(audioCtx.currentTime + 0.5);
+        }
+
+        function playErrorSound() {
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+            const osc = audioCtx.createOscillator(), g = audioCtx.createGain();
+            osc.connect(g); g.connect(audioCtx.destination);
+            osc.type = 'sawtooth';
+            osc.frequency.setValueAtTime(150, audioCtx.currentTime);
+            osc.frequency.linearRampToValueAtTime(100, audioCtx.currentTime + 0.2);
+            g.gain.setValueAtTime(0.1, audioCtx.currentTime);
+            g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.3);
+            osc.start(); osc.stop(audioCtx.currentTime + 0.3);
+        }
+
+        function resetGame() {
+            score = 0; correctCount = 0; wrongCount = 0;
+            document.getElementById('correct-val').textContent = 0;
+            document.getElementById('wrong-val').textContent = 0;
+            nextLevel();
+        }
+
+        function createConfetti() {
+            const container = document.getElementById('confetti-container');
+            container.classList.remove('hidden'); container.innerHTML = '';
+            const colors = ['#ef4444','#3b82f6','#10b981','#f59e0b','#8b5cf6'];
+            for (let i=0;i<50;i++) {
+                const conf = document.createElement('div');
+                conf.classList.add('confetti-piece','run-confetti');
+                conf.style.left = Math.random()*100+'%';
+                conf.style.backgroundColor = colors[Math.floor(Math.random()*colors.length)];
+                conf.style.animationDuration = (Math.random()*2+2)+'s';
+                conf.style.animationDelay = Math.random()+'s';
+                container.appendChild(conf);
+            }
+            setTimeout(() => container.classList.add('hidden'), 4000);
+        }
+
+        window.onload = init;
+    </script>
+</body>
+</html>
